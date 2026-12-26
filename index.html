@@ -125,4 +125,108 @@ function activeFilterTotal(){let n=state.tags.length+state.profiles.length+(stat
 function refreshMobileDock(){let n=activeFilterTotal(),a=getList();activeFilterCount.textContent=n?n+' aktivních':'Bez omezení';dockResultCount.textContent=a.length+' destinací'}
 function setMobileFilters(open){mobileFiltersPanel.classList.toggle('mobileOpen',open);mobileBackdrop.classList.toggle('show',open);mobileFilterTop.setAttribute('aria-expanded',String(open));document.body.style.overflow=open?'hidden':'';if(open)setTimeout(()=>closeMobileFilters.focus(),0)}
 mobileFilterTop.onclick=()=>setMobileFilters(true);dockFilter.onclick=()=>setMobileFilters(true);closeMobileFilters.onclick=()=>setMobileFilters(false);mobileBackdrop.onclick=()=>setMobileFilters(false);dockResults.onclick=()=>{setMobileFilters(false);document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'})};document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mobileFiltersPanel.classList.contains('mobileOpen'))setMobileFilters(false)});
-const oldRender=render;render=function(){oldRender();refreshMobileDock()};if(localStorage.getItem('triplab_theme')==='dark')document.documentElement.dataset.theme='dark';render();</script></body></html>
+const oldRender=render;render=function(){oldRender();refreshMobileDock()};if(localStorage.getItem('triplab_theme')==='dark')document.documentElement.dataset.theme='dark';render();</script><!-- UX polish 2: funkční přepínač tématu, přístupnost, dotykové plochy. Nemění data ani texty aplikace. -->
+<style>
+:root{--muted:#5b6a82}
+:focus-visible{outline:3px solid var(--brand2);outline-offset:2px}
+.chip{min-height:44px}
+.iconbtn{min-height:44px;min-width:44px}
+.reset{min-height:44px;padding:6px 10px}
+.heart{width:44px;height:44px}
+.mini{min-height:44px;min-width:44px}
+input[type=range]{height:36px;cursor:pointer}
+.check{min-height:44px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.check input[type=checkbox]{width:22px;height:22px;flex-shrink:0;accent-color:var(--brand)}
+.collapseBtn{min-height:44px}
+.preset{min-height:52px}
+.close{width:44px;height:44px}
+#favOnly.tl-on{background:var(--brand);color:#fff}
+.empty .tl-reset{margin-top:14px;min-height:44px;padding:10px 22px;border:0;border-radius:999px;background:var(--brand);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+[data-theme=dark] #favOnly.tl-on{color:#06231f}
+[data-theme=dark] .empty .tl-reset{color:#06231f}
+@media print{.topbar,aside,.mobileDock,.comparebar{display:none!important}}
+</style>
+<script>
+(function(){
+"use strict";
+var root=document.documentElement,$=function(s){return document.querySelector(s)},$$=function(s){return Array.from(document.querySelectorAll(s))};
+/* přepínač tématu (tlačítko dosud nemělo obsluhu); používá stávající klíč triplab_theme */
+var themeBtn=$('#theme');
+if(!localStorage.getItem('triplab_theme')&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)root.dataset.theme='dark';
+function paintTheme(){if(!themeBtn)return;var d=root.dataset.theme==='dark';themeBtn.setAttribute('aria-label',d?'Přepnout na světlý režim':'Přepnout na tmavý režim');themeBtn.setAttribute('aria-pressed',d?'true':'false')}
+paintTheme();
+if(themeBtn)themeBtn.addEventListener('click',function(){
+  var d=root.dataset.theme==='dark';
+  if(d){delete root.dataset.theme;try{localStorage.setItem('triplab_theme','light')}catch(e){}}
+  else{root.dataset.theme='dark';try{localStorage.setItem('triplab_theme','dark')}catch(e){}}
+  paintTheme();
+});
+/* kopírování odkazu na stránku */
+var actions=$('.topactions');
+if(actions){
+  var cp=document.createElement('button');cp.className='iconbtn';cp.type='button';cp.textContent='🔗';
+  cp.setAttribute('aria-label','Kopírovat odkaz na stránku');
+  cp.addEventListener('click',function(){
+    var done=function(){cp.textContent='✓';setTimeout(function(){cp.textContent='🔗'},1600)};
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(location.href).then(done,function(){});
+    else{var t=document.createElement('textarea');t.value=location.href;document.body.appendChild(t);t.select();try{document.execCommand('copy');done()}catch(e){}t.remove()}
+  });
+  actions.appendChild(cp);
+}
+/* popisky polí a stavů */
+var search=$('#search');if(search)search.setAttribute('aria-label','Hledat destinaci, zemi nebo typ dovolené');
+var sort=$('#sort');if(sort)sort.setAttribute('aria-label','Řazení výsledků');
+var rc=$('#resultCount');if(rc){rc.setAttribute('aria-live','polite');rc.setAttribute('aria-atomic','true')}
+var fav=$('#favOnly');
+function syncPressed(){
+  $$('.chip').forEach(function(c){c.setAttribute('aria-pressed',c.classList.contains('on')?'true':'false')});
+  $$('.preset').forEach(function(c){c.setAttribute('aria-pressed',c.classList.contains('on')?'true':'false')});
+  $$('.collapseBtn').forEach(function(b){var p=document.getElementById(b.dataset.c);b.setAttribute('aria-expanded',p&&!p.classList.contains('hide')?'true':'false');if(p)b.setAttribute('aria-controls',p.id)});
+}
+syncPressed();
+if(fav){fav.setAttribute('aria-pressed','false');fav.addEventListener('click',function(){var on=fav.classList.toggle('tl-on');fav.setAttribute('aria-pressed',on?'true':'false')})}
+document.addEventListener('click',function(){setTimeout(syncPressed,0)});
+/* popisky tlačítek na kartách + prázdný stav s resetem (i po překreslení) */
+var results=$('#results');
+function decorate(){
+  if(!results)return;
+  results.querySelectorAll('.card').forEach(function(card){
+    var name=(card.querySelector('h3')||{}).textContent||'';
+    var heart=card.querySelector('.heart');
+    if(heart)heart.setAttribute('aria-label',(heart.classList.contains('on')?'Odebrat z oblíbených: ':'Přidat do oblíbených: ')+name);
+    if(heart)heart.setAttribute('aria-pressed',heart.classList.contains('on')?'true':'false');
+    card.querySelectorAll('.mini').forEach(function(m){
+      if(m.textContent.trim()==='⇄')m.setAttribute('aria-label','Přidat k porovnání: '+name);
+      else if(m.textContent.trim()==='Detail')m.setAttribute('aria-label','Detail: '+name);
+    });
+  });
+  var empty=results.querySelector('.empty');
+  if(empty&&!empty.querySelector('.tl-reset')){
+    var b=document.createElement('button');b.className='tl-reset';b.type='button';b.textContent='Reset';
+    b.addEventListener('click',function(){var r=$('#reset');if(r)r.click()});
+    empty.appendChild(b);
+  }
+}
+decorate();
+if(results)new MutationObserver(decorate).observe(results,{childList:true});
+/* modal: dialog, Esc, fokus tam a zpět */
+var modal=$('#modal'),dialog=$('#dialog'),lastFocus=null;
+if(modal&&dialog){
+  dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');
+  new MutationObserver(function(){
+    if(modal.classList.contains('show')){
+      lastFocus=document.activeElement;
+      var c=dialog.querySelector('.close,button,a,input,select');if(c)c.focus();
+    }else if(lastFocus&&lastFocus.focus){lastFocus.focus();lastFocus=null}
+  }).observe(modal,{attributes:true,attributeFilter:['class']});
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'&&modal.classList.contains('show')&&window.closeModal)window.closeModal();
+  });
+}
+/* klávesa / skočí do hledání */
+document.addEventListener('keydown',function(e){
+  if(e.key==='/'&&search&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();search.focus()}
+});
+})();
+</script>
+</body></html>

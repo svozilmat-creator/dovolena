@@ -229,4 +229,175 @@ document.addEventListener('keydown',function(e){
 });
 })();
 </script>
+<script id="a11y-motion-js">
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s)},$$=function(s,r){return Array.from((r||document).querySelectorAll(s))};
+if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches){
+  var origSIV=Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView=function(o){if(o&&typeof o==='object')o=Object.assign({},o,{behavior:'auto'});return origSIV.call(this,o)};
+  var origST=window.scrollTo.bind(window);
+  window.scrollTo=function(o){if(o&&typeof o==='object')return origST(Object.assign({},o,{behavior:'auto'}));return origST.apply(null,arguments)};
+}
+document.documentElement.classList.add('tl-anim');
+setTimeout(function(){document.documentElement.classList.remove('tl-anim')},1600);
+/* struktura nadpisů (texty beze změny): sekce filtrů a výsledků jako h2, karty h3 */
+function retag(el,tag){if(!el||el.tagName===tag.toUpperCase())return el;var n=document.createElement(tag);
+  Array.from(el.attributes).forEach(function(a){n.setAttribute(a.name,a.value)});
+  while(el.firstChild)n.appendChild(el.firstChild);el.replaceWith(n);return n}
+$$('.smart h3').forEach(function(el){retag(el,'h2')});
+retag($('#heading'),'h2');
+var sideTitle=$('.side-title');if(sideTitle){sideTitle.setAttribute('role','heading');sideTitle.setAttribute('aria-level','2')}
+/* popisky sliderů a hledání */
+$$('#weights .priority').forEach(function(p){
+  var lab=p.querySelector('.label span'),inp=p.querySelector('input[type=range]');
+  if(lab&&inp)inp.setAttribute('aria-label',lab.textContent.trim());
+});
+var budget=$('#budget');if(budget)budget.setAttribute('aria-label','Rozpočet pro 2 osoby');
+var crowd=$('#maxCrowd');if(crowd)crowd.setAttribute('aria-label','Maximum turistů');
+var search=$('#search');if(search){search.setAttribute('type','search');search.setAttribute('autocomplete','off')}
+/* porovnání: vybraná karta je vidět i slyšet, ne jen číslo v liště */
+var cmpText=$('#compareText');
+function cmpCount(){var m=cmpText?cmpText.textContent.match(/(\d+)\s*\//):null;return m?+m[1]:0}
+document.addEventListener('click',function(e){
+  var b=e.target.closest?e.target.closest('.mini'):null;
+  if(!b||b.textContent.trim()!=='⇄')return;
+  var before=cmpCount();
+  setTimeout(function(){var after=cmpCount();
+    if(after>before){b.classList.add('tl-cmp');b.setAttribute('aria-pressed','true')}
+    else if(after<before){b.classList.remove('tl-cmp');b.setAttribute('aria-pressed','false')}
+  },0);
+},true);
+function decorateCards(){
+  $$('#results .mini').forEach(function(b){if(b.textContent.trim()==='⇄'&&!b.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed','false')});
+}
+decorateCards();
+var results=$('#results');if(results)new MutationObserver(decorateCards).observe(results,{childList:true});
+var clearBtn=$('#clearCompare');
+if(clearBtn)clearBtn.addEventListener('click',function(){setTimeout(function(){
+  $$('#results .mini.tl-cmp').forEach(function(b){b.classList.remove('tl-cmp');b.setAttribute('aria-pressed','false')})},0)});
+/* modal: popisek, past na fokus, návrat fokusu po zavření */
+var modal=$('#modal'),dialog=$('#dialog'),lastFocus=null;
+document.addEventListener('click',function(e){
+  var b=e.target.closest?e.target.closest('button'):null;
+  if(b&&(b.id==='wizardBtn'||b.id==='compareNow'||b.textContent.trim()==='Detail'))lastFocus=b;
+},true);
+if(modal&&dialog){
+  var wasOpen=false;
+  new MutationObserver(function(){
+    var open=modal.classList.contains('show');
+    if(open&&!wasOpen){
+      var h=dialog.querySelector('h2,h3');
+      if(h){if(!h.id)h.id='tl-dialog-title';dialog.setAttribute('aria-labelledby',h.id)}
+      $$('th',dialog).forEach(function(th){th.setAttribute('scope','col')});
+    }
+    if(!open&&wasOpen&&lastFocus&&document.contains(lastFocus))lastFocus.focus();
+    wasOpen=open;
+  }).observe(modal,{attributes:true,attributeFilter:['class']});
+  modal.addEventListener('keydown',function(e){
+    if(e.key!=='Tab')return;
+    var f=$$('button,a[href],input,select,textarea,summary,[tabindex]',dialog)
+      .filter(function(el){return !el.disabled&&el.offsetParent!==null});
+    if(!f.length)return;
+    var first=f[0],last=f[f.length-1];
+    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
+    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+  });
+}
+/* rychlý průvodce: původní preset() padal na neexistujících prvcích; napojit na existující presety */
+window.preset=function(x){var b=document.querySelector('#presets .preset[data-p="'+x+'"]');
+  if(b)b.click();if(window.closeModal)window.closeModal();
+  var ws=document.querySelector('.workspace');if(ws)ws.scrollIntoView()};
+/* mobilní filtry: Esc zavře, fokus se vrátí, aria-expanded i na dolní liště */
+var dockFilter=$('#dockFilter'),topFilter=$('#mobileFilterTop'),closeFilters=$('#closeMobileFilters');
+function syncFilterExpanded(){
+  var open=topFilter&&topFilter.getAttribute('aria-expanded')==='true';
+  if(dockFilter)dockFilter.setAttribute('aria-expanded',open?'true':'false');
+}
+if(dockFilter){dockFilter.setAttribute('aria-controls','mobileFiltersPanel');syncFilterExpanded();
+  if(topFilter)new MutationObserver(syncFilterExpanded).observe(topFilter,{attributes:true,attributeFilter:['aria-expanded']});
+}
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&topFilter&&topFilter.getAttribute('aria-expanded')==='true'&&closeFilters){
+    closeFilters.click();
+    var back=(dockFilter&&dockFilter.offsetParent!==null)?dockFilter:topFilter;
+    if(back)back.focus();
+  }
+});
+})();
+</script>
+<!-- A11Y+MOTION vrstva (audit 26. 12. 2026): pouze vzhled, přístupnost a pohyb; data, texty ani funkce se nemění -->
+<style id="a11y-motion-css">
+/* tmavý režim: --muted přepisovala světlá vrstva (bylo 3,05–3,36:1, nově 7,2:1+) */
+html[data-theme=dark]{--muted:#9eabc1}
+/* viditelný fokus s dostatečným kontrastem v obou režimech */
+:focus-visible{outline:3px solid #0b5f58;outline-offset:2px}
+[data-theme=dark] :focus-visible{outline-color:#2dd4bf}
+.topsearch input:focus{outline:3px solid #5eead4;outline-offset:1px}
+/* placeholder hledání na tmavé liště: bylo 2,27:1 */
+.topsearch input::placeholder{color:rgba(255,255,255,.82);opacity:1}
+/* hero gradient: nejsvětlejší místo pod textem nově drží 4,5:1+ */
+.hero{background:radial-gradient(640px 340px at 88% -10%,rgba(245,158,11,.16),transparent 60%),radial-gradient(520px 300px at 12% 110%,rgba(94,234,212,.14),transparent 60%),linear-gradient(125deg,#082636,#0d6b5f 62%,#147a6b)}
+.hero .eyebrow{color:#e0fdf7;font-size:12px}
+.hero p{color:#e6fff9}
+.btn.secondary{background:rgba(0,0,0,.18);border-color:rgba(255,255,255,.45)}
+/* hlavičky karet: ztmavení gradientu, bílý text nově 5,8:1+ i na nejsvětlejším */
+.cover{box-shadow:inset 0 0 0 999px rgba(0,0,0,.42)}
+.cover small{opacity:1;font-size:12.5px}
+.rank{font-size:12px;background:rgba(0,0,0,.38)}
+.heart{background:rgba(0,0,0,.38)}
+.heart.on{background:#fff;color:#e11d48;box-shadow:inset 0 0 0 2px #e11d48}
+/* detail nabídky */
+.offerHero .eyebrow{color:#e0fdf7}
+.offerBadge{background:rgba(0,0,0,.24);border-color:rgba(255,255,255,.45)}
+/* vybraný stav není jen barva */
+.chip.on{font-weight:800;box-shadow:inset 0 0 0 2px rgba(255,255,255,.65)}
+[data-theme=dark] .chip.on{color:#06231f;box-shadow:inset 0 0 0 2px rgba(6,35,31,.55)}
+.preset.on{box-shadow:inset 0 0 0 2px var(--brand)}
+[data-theme=dark] .preset.on{background:#134e4a;color:#ecfdf5}
+[data-theme=dark] .preset.on small{color:#a7f3e8}
+.mini.tl-cmp{background:var(--brand);color:#fff;font-weight:900;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
+[data-theme=dark] .mini.tl-cmp{color:#06231f}
+[data-theme=dark] .mobileDock button:first-child{color:#06231f}
+/* čitelnost malých popisků: min. 12 px */
+.preset b{font-size:12.5px}.preset small{font-size:12px}
+.summary,.metric,.pill,.fact span,.notice,.barrow{font-size:12px}
+.mobileDock small{font-size:12px}
+.topactions .iconbtn,.iconbtn{font-size:12.5px}.budget small{font-size:12px}
+#priorityPanel>div:first-child{font-size:12px!important}
+/* dotykové plochy min. 44 px */
+input[type=range]{height:44px}
+.sort{min-height:44px}
+.comparebar button{min-height:44px;padding:10px 16px}
+.offerNav a{min-height:44px;display:inline-flex;align-items:center}
+.check input[type=checkbox]{width:24px;height:24px}
+.faq summary{min-height:44px;display:flex;align-items:center}
+.answers button{min-height:56px}
+/* pohyb: účel orientovat/potvrdit; mikro 140–240 ms, přechody 280–340 ms, easing ne lineární */
+.card{transition:transform .2s cubic-bezier(.2,0,0,1),box-shadow .2s cubic-bezier(.2,0,0,1),border-color .2s cubic-bezier(.2,0,0,1)}
+.iconbtn,.chip,.mini,.preset,.btn,.answers button,.offerNav a,.comparebar button,.mobileDock button,.heart{transition:transform .15s cubic-bezier(.2,0,0,1),background-color .15s cubic-bezier(.2,0,0,1),border-color .15s cubic-bezier(.2,0,0,1),box-shadow .15s cubic-bezier(.2,0,0,1),color .15s cubic-bezier(.2,0,0,1)}
+.btn:active,.chip:active,.preset:active,.mini:active,.answers button:active,.mobileDock button:active{transform:scale(.98)}
+.heart:active{transform:scale(.9)}
+.layout>aside{transition:transform .32s cubic-bezier(.2,0,0,1)}
+.mobileBackdrop{transition:opacity .24s cubic-bezier(.2,0,0,1),visibility .24s}
+@keyframes a11yFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes a11yPop{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes a11yFade{from{opacity:0}to{opacity:1}}
+.modal.show{animation:a11yFade .2s cubic-bezier(.2,0,0,1)}
+.modal.show .dialog{animation:a11yPop .26s cubic-bezier(.2,0,0,1)}
+.comparebar.show{animation:a11yFadeUp .28s cubic-bezier(.2,0,0,1)}
+.wizard-step.on{animation:a11yFade .22s cubic-bezier(.2,0,0,1)}
+/* jemný stagger karet jen při prvním načtení, ne při každém posunu slideru */
+html.tl-anim .results .card{animation:a11yFadeUp .34s cubic-bezier(.2,0,0,1) both}
+html.tl-anim .results .card:nth-child(2){animation-delay:35ms}
+html.tl-anim .results .card:nth-child(3){animation-delay:70ms}
+html.tl-anim .results .card:nth-child(4){animation-delay:105ms}
+html.tl-anim .results .card:nth-child(5){animation-delay:140ms}
+html.tl-anim .results .card:nth-child(6){animation-delay:175ms}
+html.tl-anim .results .card:nth-child(n+7){animation-delay:210ms}
+@media(prefers-reduced-motion:reduce){
+  html.tl-anim .results .card,.modal.show,.modal.show .dialog,.comparebar.show,.wizard-step.on{animation:none!important}
+  .layout>aside,.mobileBackdrop{transition:none!important}
+}
+</style>
 </body></html>
